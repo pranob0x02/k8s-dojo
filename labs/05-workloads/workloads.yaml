@@ -1,0 +1,78 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-spy
+  labels:
+    app: node-spy
+spec:
+  selector:
+    matchLabels:
+      app: node-spy
+  template:
+    metadata:
+      labels:
+        app: node-spy
+    spec:
+      containers:
+        - name: spy
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              echo "I am on $(hostname)"
+              sleep 3600
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 50m
+              memory: 32Mi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: one-time-hello
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        app: one-time-hello
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: hello
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              echo "Hello once!"
+              sleep 3
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: minute-hello
+spec:
+  schedule: "* * * * *"
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: minute-hello
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: hello
+              image: busybox:1.36
+              command:
+                - sh
+                - -c
+                - |
+                  echo "The alarm clock went off at $(date)"

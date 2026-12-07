@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: survivor
+  labels:
+    app: survivor
+spec:
+  replicas: 4
+  selector:
+    matchLabels:
+      app: survivor
+  template:
+    metadata:
+      labels:
+        app: survivor
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.27-alpine
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: survivor-pdb
+spec:
+  minAvailable: "100%"
+  selector:
+    matchLabels:
+      app: survivor

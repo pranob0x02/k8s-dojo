@@ -1,0 +1,393 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: zoo
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: zoo-html
+  namespace: zoo
+data:
+  index.html: |
+    <!doctype html>
+    <html>
+      <head><title>Space Zoo</title></head>
+      <body>
+        <h1>Welcome to the Space Zoo!</h1>
+        <p>The space otters are eating star carrots.</p>
+        <p>Visit <a href="/api">/api</a> to meet the zoo robot.</p>
+      </body>
+    </html>
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: zoo-sql
+  namespace: zoo
+data:
+  init.sql: |
+    CREATE TABLE IF NOT EXISTS feedings (
+      id serial primary key,
+      animal text not null,
+      food text not null,
+      fed_at timestamptz not null default now()
+    );
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: zoo-db
+  namespace: zoo
+type: Opaque
+stringData:
+  POSTGRES_PASSWORD: "space-otter-password"
+  PGPASSWORD: "space-otter-password"
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: zoo-monitor
+  namespace: zoo
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: zoo-monitor
+  namespace: zoo
+rules:
+  - apiGroups:
+      - ""
+    resources:
+      - pods
+      - pods/log
+    verbs:
+      - get
+      - list
+      - watch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: zoo-monitor
+  namespace: zoo
+subjects:
+  - kind: ServiceAccount
+    name: zoo-monitor
+    namespace: zoo
+roleRef:
+  kind: Role
+  name: zoo-monitor
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: zoo-web
+  namespace: zoo
+spec:
+  selector:
+    app: zoo-web
+  ports:
+    - port: 80
+      targetPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: zoo-api
+  namespace: zoo
+spec:
+  selector:
+    app: zoo-api
+  ports:
+    - port: 80
+      targetPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: zoo-db
+  namespace: zoo
+spec:
+  clusterIP: None
+  selector:
+    app: zoo-db
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zoo-web
+  namespace: zoo
+  labels:
+    app: zoo-web
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: zoo-web
+  template:
+    metadata:
+      labels:
+        app: zoo-web
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.27-alpine
+          ports:
+            - containerPort: 80
+          volumeMounts:
+            - name: html
+              mountPath: /usr/share/nginx/html
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+      volumes:
+        - name: html
+          configMap:
+            name: zoo-html
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zoo-api
+  namespace: zoo
+  labels:
+    app: zoo-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: zoo-api
+  template:
+    metadata:
+      labels:
+        app: zoo-api
+    spec:
+      containers:
+        - name: api
+          image: traefik/whoami:v1.10
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 64Mi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: zoo-db
+  namespace: zoo
+spec:
+  serviceName: zoo-db
+  replicas: 1
+  selector:
+    matchLabels:
+      app: zoo-db
+  template:
+    metadata:
+      labels:
+        app: zoo-db
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+          envFrom:
+            - secretRef:
+                name: zoo-db
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: PGUSER
+              value: postgres
+            - name: PGDATABASE
+              value: postgres
+          startupProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - postgres
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - postgres
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - postgres
+            periodSeconds: 10
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql/data
+            - name: init-sql
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+      volumes:
+        - name: init-sql
+          configMap:
+            name: zoo-sql
+  volumeClaimTemplates:
+    - metadata:
+        name: postgres-data
+        labels:
+          app: zoo-db
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 1Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: feeding-time
+  namespace: zoo
+spec:
+  schedule: "* * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app: feeding-time
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: feeder
+              image: postgres:16-alpine
+              command:
+                - sh
+                - -c
+                - |
+                  psql -h zoo-db -U postgres -c "CREATE TABLE IF NOT EXISTS feedings (id serial primary key, animal text not null, food text not null, fed_at timestamptz not null default now()); INSERT INTO feedings (animal, food) VALUES ('space-otter', 'star carrots');"
+              envFrom:
+                - secretRef:
+                    name: zoo-db
+              env:
+                - name: PGHOST
+                  value: zoo-db
+                - name: PGUSER
+                  value: postgres
+                - name: PGDATABASE
+                  value: postgres
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 200m
+                  memory: 128Mi
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: zoo-web
+  namespace: zoo
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: zoo-web
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 30
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: zoo-web
+  namespace: zoo
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: zoo-web
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: zoo-gate
+  namespace: zoo
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: zoo-api
+                port:
+                  number: 80
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: zoo-web
+                port:
+                  number: 80

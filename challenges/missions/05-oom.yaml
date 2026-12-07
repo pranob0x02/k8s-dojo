@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: memory-hog
+  namespace: challenges
+  labels:
+    app: memory-hog
+spec:
+  containers:
+    - name: hog
+      image: polinux/stress:latest
+      command:
+        - stress
+      args:
+        - --vm
+        - "1"
+        - --vm-bytes
+        - 200M
+        - --vm-keep
+      resources:
+        requests:
+          cpu: 50m
+          memory: 16Mi
+        limits:
+          cpu: 100m
+          memory: 32Mi
