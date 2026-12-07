@@ -33,7 +33,7 @@ spec:
           readinessProbe:
             httpGet:
               path: /
-              port: 81
+              port: 80
             periodSeconds: 3
           livenessProbe:
             httpGet:

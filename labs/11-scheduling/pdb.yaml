@@ -30,7 +30,7 @@ kind: PodDisruptionBudget
 metadata:
   name: survivor-pdb
 spec:
-  minAvailable: "100%"
+  minAvailable: 2
   selector:
     matchLabels:
       app: survivor

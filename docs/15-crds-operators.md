@@ -36,10 +36,15 @@ This is the same desired-state idea from chapter 01, applied to new kinds of thi
 ```bash
 cat labs/15-crds/crd.yaml
 kubectl apply -f labs/15-crds/crd.yaml
+kubectl wait --for=condition=Established crd/crontabs.stable.example.com --timeout=60s
+cat labs/15-crds/crontab.yaml
+kubectl apply -f labs/15-crds/crontab.yaml
 kubectl api-resources | grep -i crontab
 kubectl get crontabs
 kubectl describe crontab my-new-cron-object
 ```
+
+Why the wait? `kubectl` discovers API types before it sends anything. If you put a CRD and its custom resource in the same file, the CR can be processed before the API server has registered the new kind, giving `no matches for kind "CronTab"`. Creating the CRD first, waiting for `Established`, then creating the CR is the reliable order.
 
 Look at what you just did:
 
