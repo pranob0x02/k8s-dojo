@@ -6,7 +6,7 @@
 
 The kingdom wants a **Space Zoo**. Visitors enter through the castle gate, meet the zoo robot, watch the space otters get fed on a schedule, and all of it must survive crashes, scale when busy, and expose only the right doors.
 
-You will build this from `labs/17-capstone/manifests.yaml` and then operate it like an on-call engineer.
+You will build this from the manifests in `labs/17-capstone/` and then operate it like an on-call engineer.
 
 ```mermaid
 flowchart LR
@@ -30,8 +30,8 @@ make metrics      # chapter 12 (optional but recommended for the HPA)
 ## Your mission 1: raise the zoo
 
 ```bash
-cat labs/17-capstone/manifests.yaml
-kubectl apply -f labs/17-capstone/manifests.yaml
+ls labs/17-capstone/
+kubectl apply -f labs/17-capstone/
 kubectl -n zoo get all
 kubectl -n zoo get ingress,configmap,secret,pvc,hpa,pdb
 ```
@@ -127,7 +127,7 @@ kubectl -n zoo patch deployment zoo-web --type=strategic -p \
   '{"spec":{"template":{"spec":{"containers":[{"name":"web","readinessProbe":{"httpGet":{"port":81}}}]}}}}'
 ```
 
-Wait, then `curl http://localhost/`. You should get a 503 from the gate once all web Pods become unready. Fix it by re-applying the manifest.
+Wait, then `curl http://localhost/`. You should get a 503 from the gate once all web Pods become unready. Fix it by re-applying `labs/17-capstone/04-web.yaml`.
 
 **Drill C - kill the database Pod**
 
@@ -178,7 +178,7 @@ The PDB keeps at least one web Pod available. Postgres uses local storage tied t
 - [ ] Breaking `zoo-web` readiness gives a 503 at the gate, and fixing it restores service
 - [ ] The CronJob inserts rows every minute
 - [ ] The `zoo-monitor` badge can read Pods but not secrets
-- [ ] I can explain every object in `manifests.yaml` without looking at the docs
+- [ ] I can explain every object in `labs/17-capstone/` without looking at the docs
 
 ## Cleanup
 

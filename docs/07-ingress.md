@@ -27,12 +27,14 @@ Your other repos expose UIs with NodePort + kind port mappings. Ingress is the m
 make ingress
 ```
 
-This applies the official kind-flavoured ingress-nginx manifest and waits for the controller to be ready. Then:
+This applies the official kind-flavoured ingress-nginx manifest, then pins the controller to the control-plane node and waits for it to be ready. The pin matters: kind maps host ports 80/443 only on the control-plane node, so if the scheduler puts the controller on a worker, `curl localhost` reaches nothing.
 
 ```bash
-kubectl get pods -n ingress-nginx
+kubectl get pods -n ingress-nginx -o wide
 kubectl get service -n ingress-nginx
 ```
+
+The controller Pod should show `k8s-dojo-control-plane` in the NODE column. If it is on a worker, re-run `make ingress` (it is idempotent) or patch its `nodeSelector` to include `ingress-ready: "true"`.
 
 Our kind cluster was built with host ports 80 and 443 mapped to the control-plane node, and the node is labelled `ingress-ready=true`. That is exactly what this controller expects.
 

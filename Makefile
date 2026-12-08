@@ -46,7 +46,13 @@ status:
 
 ingress:
 	kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/main/deploy/static/provider/kind/deploy.yaml
+	kubectl label node $(CLUSTER)-control-plane ingress-ready=true --overwrite
+	kubectl -n ingress-nginx patch deployment ingress-nginx-controller --type merge \
+		-p '{"spec":{"template":{"spec":{"nodeSelector":{"kubernetes.io/os":"linux","ingress-ready":"true"}}}}}'
+	kubectl -n ingress-nginx rollout status deployment/ingress-nginx-controller --timeout=180s
 	kubectl wait --namespace ingress-nginx --for=condition=ready pod --selector=app.kubernetes.io/component=controller --timeout=180s
+	@echo ""
+	@echo "The controller is pinned to the control-plane node so host ports 80/443 work."
 
 metrics:
 	kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml

@@ -1,0 +1,10 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: zoo-web
+  namespace: zoo
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: zoo-web

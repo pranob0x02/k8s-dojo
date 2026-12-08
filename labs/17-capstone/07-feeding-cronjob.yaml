@@ -1,0 +1,44 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: feeding-time
+  namespace: zoo
+spec:
+  schedule: "* * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app: feeding-time
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: feeder
+              image: postgres:16-alpine
+              command:
+                - sh
+                - -c
+                - |
+                  psql -h zoo-db -U postgres -c "CREATE TABLE IF NOT EXISTS feedings (id serial primary key, animal text not null, food text not null, fed_at timestamptz not null default now()); INSERT INTO feedings (animal, food) VALUES ('space-otter', 'star carrots');"
+              envFrom:
+                - secretRef:
+                    name: zoo-db
+              env:
+                - name: PGHOST
+                  value: zoo-db
+                - name: PGUSER
+                  value: postgres
+                - name: PGDATABASE
+                  value: postgres
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 200m
+                  memory: 128Mi

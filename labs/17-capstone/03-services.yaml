@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: zoo-web
+  namespace: zoo
+spec:
+  selector:
+    app: zoo-web
+  ports:
+    - port: 80
+      targetPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: zoo-api
+  namespace: zoo
+spec:
+  selector:
+    app: zoo-api
+  ports:
+    - port: 80
+      targetPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: zoo-db
+  namespace: zoo
+spec:
+  clusterIP: None
+  selector:
+    app: zoo-db
+  ports:
+    - port: 5432
+      targetPort: 5432
